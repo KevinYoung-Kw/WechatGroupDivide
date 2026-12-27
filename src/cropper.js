@@ -50,23 +50,32 @@ function updateCropperRatioButton() {
 function updateCropperBoxRatio() {
   if (!state.cropperActive) return;
   
-  // 获取当前裁剪框位置和大小
-  const { x, y, width } = state.cropperData;
-  
-  // 计算新高度，保持当前比例
+  const data = state.cropperData;
+  const bounds = elements.previewImage.getBoundingClientRect();
   const ratio = state.cropperRatio.height / state.cropperRatio.width;
-  const newHeight = width * ratio;
-  
-  // 更新裁剪框样式
-  elements.cropperBox.style.height = `${newHeight}px`;
-  
-  // 更新状态
-  state.cropperData.height = newHeight;
+  const width = Math.min(data.width, bounds.width, bounds.height / ratio);
+  const height = width * ratio;
+  const x = Math.max(0, Math.min(data.x + (data.width - width) / 2, bounds.width - width));
+  const y = Math.max(0, Math.min(data.y + (data.height - height) / 2, bounds.height - height));
+  Object.assign(data, { x, y, width, height });
+  Object.assign(elements.cropperBox.style, {
+    left: x + 'px', top: y + 'px', width: width + 'px', height: height + 'px'
+  });
+}
+
+export function syncCropRatio(members) {
+  if (!state.cropperActive) return;
+  if (members !== 5 && members !== 6) {
+    state.cropperRatio = CROP_RATIO.SQUARE;
+    updateCropperBoxRatio();
+  }
+  updateCropperRatioButton();
 }
 
 // 初始化正方形选择工具
 export function initCropper(imgSrc) {
   const img = new Image();
+  img.onerror = () => showMessage('无法读取图片，请重新选择', 'error');
   img.src = imgSrc;
   
   img.onload = () => {
@@ -74,11 +83,10 @@ export function initCropper(imgSrc) {
     // 这样对于5切或6切的场景，用户可以选择更合适的区域
     
     // 显示预览图片
-    elements.previewPlaceholder.classList.add('hidden');
-    elements.previewImageContainer.classList.remove('hidden');
-    elements.previewImage.classList.remove('hidden');
-    elements.previewImage.src = imgSrc;
-    
+    showImagePreview(imgSrc, img.width / img.height);
+    elements.resultContainer.classList.add('hidden');
+    state.croppedImages = [];
+
     // 显示裁剪控件
     elements.cropperContainer.classList.remove('hidden');
     elements.cropperControls.classList.remove('hidden');
@@ -110,8 +118,7 @@ export function initCropper(imgSrc) {
     }
     
     // 计算初始裁剪框位置
-    const imgWidth = elements.previewImage.clientWidth;
-    const imgHeight = elements.previewImage.clientHeight;
+    const { width: imgWidth, height: imgHeight } = elements.previewImage.getBoundingClientRect();
     
     // 获取当前裁剪比例
     const ratio = state.cropperRatio.height / state.cropperRatio.width;
@@ -159,10 +166,7 @@ export function initCropper(imgSrc) {
         
         // 自动切换到矩形裁剪模式
         if (state.cropperRatio === CROP_RATIO.SQUARE) {
-          // 短暂延迟后切换，让用户能看到界面先加载完
-          setTimeout(() => {
-            toggleCropperRatio();
-          }, 300);
+          toggleCropperRatio();
         }
       } else {
         showMessage('图片为正方形，您可以直接确认或调整裁剪区域', 'info', 3000);
@@ -219,8 +223,8 @@ export function setupCropperEvents() {
     }
     
     // 记录开始位置
-    state.cropperData.initialX = e.clientX || e.touches[0].clientX;
-    state.cropperData.initialY = e.clientY || e.touches[0].clientY;
+    state.cropperData.initialX = e.clientX ?? e.touches[0].clientX;
+    state.cropperData.initialY = e.clientY ?? e.touches[0].clientY;
   };
   
   // 鼠标/触摸移动
@@ -229,8 +233,8 @@ export function setupCropperEvents() {
     
     e.preventDefault();
     
-    const currentX = e.clientX || e.touches[0].clientX;
-    const currentY = e.clientY || e.touches[0].clientY;
+    const currentX = e.clientX ?? e.touches[0].clientX;
+    const currentY = e.clientY ?? e.touches[0].clientY;
     
     // 计算移动距离
     const deltaX = currentX - state.cropperData.initialX;
@@ -254,65 +258,16 @@ export function setupCropperEvents() {
       // 获取当前裁剪比例
       const ratio = state.cropperRatio.height / state.cropperRatio.width;
       
-      // 根据拖动的角落调整大小，保持比例
-      if (resizeDirection === 'bottom-right') {
-        newWidth = width + deltaX;
-        newHeight = newWidth * ratio;
-      } else if (resizeDirection === 'bottom-left') {
-        newWidth = width - deltaX;
-        newHeight = newWidth * ratio;
-        newX = x + deltaX;
-      } else if (resizeDirection === 'top-right') {
-        newWidth = width + deltaX;
-        newHeight = newWidth * ratio;
-        newY = y - (newHeight - height);
-      } else if (resizeDirection === 'top-left') {
-        newWidth = width - deltaX;
-        newHeight = newWidth * ratio;
-        newX = x + deltaX;
-        newY = y + (height - newHeight);
-      }
-      
-      // 限制最小尺寸和确保在图片范围内
-      const minSize = 50;
-      
-      // 确保不小于最小尺寸
-      if (newWidth < minSize) {
-        const difference = minSize - newWidth;
-        newWidth = minSize;
-        newHeight = newWidth * ratio;
-        
-        // 根据拖动的角落调整位置
-        if (resizeDirection === 'bottom-left' || resizeDirection === 'top-left') {
-          newX = x - difference;
-        }
-        if (resizeDirection === 'top-left' || resizeDirection === 'top-right') {
-          newY = y - difference * ratio;
-        }
-      }
-      
-      // 确保不超出图片边界
-      if (newX < 0) {
-        const difference = -newX;
-        newX = 0;
-        newWidth = Math.max(minSize, width - difference);
-        newHeight = newWidth * ratio;
-      }
-      if (newY < 0) {
-        const difference = -newY;
-        newY = 0;
-        newHeight = Math.max(minSize, height - difference);
-        newWidth = newHeight / ratio;
-      }
-      if (newX + newWidth > imgRect.width) {
-        newWidth = imgRect.width - newX;
-        newHeight = newWidth * ratio;
-      }
-      if (newY + newHeight > imgRect.height) {
-        newHeight = imgRect.height - newY;
-        newWidth = newHeight / ratio;
-      }
-      
+      // 固定对角，先限制宽度，再按比例推导高度，窄图也不能越界。
+      const left = resizeDirection.endsWith('left');
+      const top = resizeDirection.startsWith('top');
+      const maxWidth = Math.min(left ? x + width : imgRect.width - x,
+        (top ? y + height : imgRect.height - y) / ratio);
+      newWidth = Math.min(maxWidth, Math.max(50, width + (left ? -deltaX : deltaX)));
+      newHeight = newWidth * ratio;
+      if (left) newX = x + width - newWidth;
+      if (top) newY = y + height - newHeight;
+
       // 更新裁剪框尺寸和位置
       elements.cropperBox.style.width = `${newWidth}px`;
       elements.cropperBox.style.height = `${newHeight}px`;
@@ -375,10 +330,8 @@ export function setupCropperEvents() {
 export function applyCrop() {
   if (!state.cropperActive || !state.selectedImage) return;
   
-  const img = new Image();
-  img.src = state.selectedImage;
-  
-  img.onload = () => {
+  const img = elements.previewImage;
+  try {
     // 创建Canvas绘制裁剪图像
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d');
@@ -386,8 +339,7 @@ export function applyCrop() {
     // 获取原始图像比例
     const imgWidth = elements.previewImage.naturalWidth;
     const imgHeight = elements.previewImage.naturalHeight;
-    const displayWidth = elements.previewImage.clientWidth;
-    const displayHeight = elements.previewImage.clientHeight;
+    const { width: displayWidth, height: displayHeight } = img.getBoundingClientRect();
     
     // 计算缩放比例
     const scaleX = imgWidth / displayWidth;
@@ -400,21 +352,24 @@ export function applyCrop() {
     const cropHeight = state.cropperData.height * scaleY;
     
     // 设置Canvas大小为裁剪大小
-    canvas.width = cropWidth;
-    canvas.height = cropHeight;
+    // 切片最大为 500px，限制中间画布内存，同时保留二倍采样。
+    const scale = Math.min(1, 3000 / Math.max(cropWidth, cropHeight));
+    canvas.width = Math.max(1, Math.round(cropWidth * scale));
+    canvas.height = Math.max(1, Math.round(cropHeight * scale));
     
     // 绘制裁剪区域
     ctx.drawImage(
       img,
       cropX, cropY, cropWidth, cropHeight,
-      0, 0, cropWidth, cropHeight
+      0, 0, canvas.width, canvas.height
     );
     
     // 转换为数据URL
-    const croppedImageUrl = canvas.toDataURL('image/jpeg', 1.0);
+    const croppedImageUrl = canvas.toDataURL('image/png');
+    if (croppedImageUrl === 'data:,') throw new Error('无法导出裁剪区域');
     
     // 更新预览图片
-    showImagePreview(croppedImageUrl);
+    showImagePreview(croppedImageUrl, canvas.width / canvas.height);
     
     // 更新选中的图片
     state.selectedImage = croppedImageUrl;
@@ -426,7 +381,10 @@ export function applyCrop() {
     
     // 重置裁剪比例为默认正方形
     state.cropperRatio = CROP_RATIO.SQUARE;
-  };
+  } catch (error) {
+    console.error(error);
+    showMessage('裁剪失败，请重试或重新选择图片', 'error');
+  }
 }
 
 // 重置裁剪工具

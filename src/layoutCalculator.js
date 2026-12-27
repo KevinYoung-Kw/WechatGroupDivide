@@ -22,55 +22,24 @@ export const calculateLayout = (members) => {
         { x: 0.5, y: 0.5, width: 0.5, height: 0.5 }
       ];
     case 5:
-      return [
-        { x: 0.17, y: 0, width: 0.33, height: 0.5 },     // 上左块
-        { x: 0.5, y: 0, width: 0.33, height: 0.5 },      // 上右块
-        { x: 0, y: 0.5, width: 0.33, height: 0.5 },      // 下左块
-        { x: 0.33, y: 0.5, width: 0.34, height: 0.5 },   // 下中块
-        { x: 0.67, y: 0.5, width: 0.33, height: 0.5 }    // 下右块
-      ];
     case 6:
-      return [
-        { x: 0, y: 0, width: 0.33, height: 0.5 },      // 上左块
-        { x: 0.33, y: 0, width: 0.34, height: 0.5 },   // 上中块
-        { x: 0.67, y: 0, width: 0.33, height: 0.5 },   // 上右块
-        { x: 0, y: 0.5, width: 0.33, height: 0.5 },    // 下左块
-        { x: 0.33, y: 0.5, width: 0.34, height: 0.5 }, // 下中块
-        { x: 0.67, y: 0.5, width: 0.33, height: 0.5 }  // 下右块
-      ];
     case 7:
-      return [
-        { x: 0.33, y: 0, width: 0.34, height: 0.33 },   // 顶部块
-        { x: 0, y: 0.33, width: 0.33, height: 0.34 },   // 中左块
-        { x: 0.33, y: 0.33, width: 0.34, height: 0.34 },// 中中块
-        { x: 0.67, y: 0.33, width: 0.33, height: 0.34 },// 中右块
-        { x: 0, y: 0.67, width: 0.33, height: 0.33 },   // 下左块
-        { x: 0.33, y: 0.67, width: 0.34, height: 0.33 },// 下中块
-        { x: 0.67, y: 0.67, width: 0.33, height: 0.33 } // 下右块
-      ];
     case 8:
-      return [
-        { x: 0.17, y: 0, width: 0.33, height: 0.33 },    // 上左块
-        { x: 0.5, y: 0, width: 0.33, height: 0.33 },     // 上右块
-        { x: 0, y: 0.33, width: 0.33, height: 0.34 },    // 中左块
-        { x: 0.33, y: 0.33, width: 0.34, height: 0.34 }, // 中中块
-        { x: 0.67, y: 0.33, width: 0.33, height: 0.34 }, // 中右块
-        { x: 0, y: 0.67, width: 0.33, height: 0.33 },    // 下左块
-        { x: 0.33, y: 0.67, width: 0.34, height: 0.33 }, // 下中块
-        { x: 0.67, y: 0.67, width: 0.33, height: 0.33 }  // 下右块
-      ];
-    case 9:
-      return [
-        { x: 0, y: 0, width: 0.33, height: 0.33 },      // 左上块
-        { x: 0.33, y: 0, width: 0.34, height: 0.33 },   // 中上块
-        { x: 0.67, y: 0, width: 0.33, height: 0.33 },   // 右上块
-        { x: 0, y: 0.33, width: 0.33, height: 0.34 },   // 左中块
-        { x: 0.33, y: 0.33, width: 0.34, height: 0.34 },// 中中块
-        { x: 0.67, y: 0.33, width: 0.33, height: 0.34 },// 右中块
-        { x: 0, y: 0.67, width: 0.33, height: 0.33 },   // 左下块
-        { x: 0.33, y: 0.67, width: 0.34, height: 0.33 },// 中下块
-        { x: 0.67, y: 0.67, width: 0.33, height: 0.33 } // 右下块
-      ];
+    case 9: {
+      // 每行居中，按完整三列计算，避免百分比取整导致接缝偏移。
+      const count = Number(members);
+      const rows = Math.ceil(count / 3);
+      const firstRow = count - (rows - 1) * 3;
+      return Array.from({ length: count }, (_, i) => {
+        const index = i - firstRow;
+        return {
+          x: index < 0 ? (3 - firstRow + 2 * i) / 6 : (index % 3) / 3,
+          y: index < 0 ? 0 : (1 + Math.floor(index / 3)) / rows,
+          width: 1 / 3,
+          height: 1 / rows
+        };
+      });
+    }
     default:
       return [];
   }

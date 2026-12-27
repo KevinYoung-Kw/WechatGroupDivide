@@ -5,18 +5,9 @@ import './style.css';
 import { elements, validateElements } from './dom.js';
 import { updateCurrentDate, updateUsageCount, isMobile, showMessage } from './utils.js';
 import { loadDefaultImages, showImagePreview, toggleDrawer, toggleColorDrawer, updateColorPreview, setupColorPresets, showQRModal, closeModal } from './ui.js';
-import { initCropper, applyCrop, resetCropper, setupCropperEvents, toggleCropperRatio } from './cropper.js';
+import { initCropper, applyCrop, resetCropper, syncCropRatio, toggleCropperRatio } from './cropper.js';
 import { handleImageUpload, createSlices, downloadAllSlices, resetTool, generateColorBlock } from './imageProcessor.js';
 import { incrementUsageCount, getDefaultImages, ENV, logError } from './api.js';
-
-// 动态加载JSZip (只在桌面端需要)
-if (!isMobile) {
-  const script = document.createElement('script');
-  script.src = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
-  script.integrity = 'sha512-XMVd28F1oH/O71fzwBnV7HucLxVwtxf26XV8P4wPk26EDxuGZ91N8bsOttmnomcCD3CS5ZMRL50H0GgOHvegtg==';
-  script.crossOrigin = 'anonymous';
-  document.head.appendChild(script);
-}
 
 // 初始化函数
 function init() {
@@ -48,6 +39,7 @@ function init() {
   // 成员选择变化事件，只对5人和6人显示提示，更新裁剪提示
   elements.members.addEventListener('change', function(e) {
     const members = parseInt(e.target.value);
+    syncCropRatio(members);
     // 显示或隐藏裁剪比例提示和按钮
     if (members === 5 || members === 6) {
       cropHint.textContent = '推荐使用3:2矩形裁剪以获得更好的显示效果';
@@ -117,8 +109,6 @@ function init() {
     showQRModal('扫码加入社群', './images/community-qr.png');
   });
   
-  // 设置裁剪事件
-  setupCropperEvents();
   
   // 初始化颜色预览
   updateColorPreview();
@@ -295,7 +285,7 @@ window.addEventListener('load', function() {
   // 添加提示信息
   const touchInfo = document.createElement('p');
   touchInfo.className = 'results-hint';
-  touchInfo.textContent = '提示：点击复制，长按保存图片到相册';
+  touchInfo.textContent = isMobile ? '请长按每张切片，使用浏览器的保存功能' : '提示：点击下载，长按可尝试保存到相册';
   
   // 如果结果容器存在，添加提示
   if (elements.resultContainer) {
