@@ -130,7 +130,9 @@ export function loadDefaultImages(onImageClick, apiImages = null) {
 }
 
 // 显示预览图片
-export function showImagePreview(imgSrc) {
+export function showImagePreview(imgSrc, aspect = 1) {
+  const scale = Math.min(1, aspect);
+  elements.previewImageContainer.style.width = `min(${100 * scale}%, ${300 * scale}px)`;
   elements.previewPlaceholder.classList.add('hidden');
   elements.previewImageContainer.classList.remove('hidden');
   elements.previewImage.classList.remove('hidden');

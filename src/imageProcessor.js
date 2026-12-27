@@ -1,5 +1,6 @@
 // 图片处理模块
 
+import JSZip from 'jszip';
 import { elements, state } from './dom.js';
 import { isMobile, canvasSize, imageQuality, showMessage } from './utils.js';
 import { calculateLayout } from './layoutCalculator.js';
@@ -17,15 +18,25 @@ export function handleImageUpload(e) {
         item.classList.remove('selected');
       });
       
-      // 保存图片URL
-      state.selectedImage = event.target.result;
-      
-      // 初始化裁剪工具
-      initCropper(state.selectedImage);
+      initCropper(event.target.result);
     };
-    
+    reader.onerror = () => showMessage('读取图片失败，请重试', 'error');
     reader.readAsDataURL(e.target.files[0]);
+    e.target.value = '';
   }
+}
+
+function extension(url) {
+  return url.startsWith('data:image/png') ? 'png' : 'jpg';
+}
+
+// 透明切片用 PNG，普通照片沿用 JPEG。
+function encodeSlice(canvas, ctx) {
+  const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  for (let i = 3; i < data.length; i += 4) {
+    if (data[i] !== 255) return canvas.toDataURL('image/png');
+  }
+  return canvas.toDataURL('image/jpeg', imageQuality);
 }
 
 // 创建切片
@@ -51,20 +62,21 @@ export const createSlices = async () => {
   
   const layout = calculateLayout(members);
   
-  // 清空之前的结果
-  elements.resultImages.innerHTML = '';
-  state.croppedImages = [];
-  
+  const slices = [];
+  const source = state.selectedImage;
+
   try {
     // 加载图片
     const img = new Image();
-    img.src = state.selectedImage;
+    img.src = source;
     
     await new Promise((resolve, reject) => {
       img.onload = resolve;
       img.onerror = reject;
     });
     
+    if (state.selectedImage !== source || elements.members.value !== String(members)) return;
+
     // 检查图片是否为3:2矩形裁剪（适合5人和6人布局）
     const isRectanguleCrop = (members === 5 || members === 6) && 
                             Math.abs(img.width / img.height - 3 / 2) < 0.1;
@@ -105,19 +117,16 @@ export const createSlices = async () => {
       case 2:
         resultGrid = document.createElement('div');
         resultGrid.className = 'layout-2-persons';
-        elements.resultImages.appendChild(resultGrid);
         break;
         
       case 3:
         resultGrid = document.createElement('div');
         resultGrid.className = 'layout-3-persons';
-        elements.resultImages.appendChild(resultGrid);
         break;
         
       case 4:
         resultGrid = document.createElement('div');
         resultGrid.className = 'layout-4-persons';
-        elements.resultImages.appendChild(resultGrid);
         break;
         
       case 5:
@@ -128,14 +137,11 @@ export const createSlices = async () => {
         bottomSection = document.createElement('div');
         bottomSection.className = 'bottom';
         
-        resultGrid.appendChild(bottomSection);
-        elements.resultImages.appendChild(resultGrid);
         break;
         
       case 6:
         resultGrid = document.createElement('div');
         resultGrid.className = 'layout-6-persons';
-        elements.resultImages.appendChild(resultGrid);
         break;
         
       case 7:
@@ -155,7 +161,6 @@ export const createSlices = async () => {
         resultGrid.appendChild(topSection);
         resultGrid.appendChild(middleSection);
         resultGrid.appendChild(bottomSection);
-        elements.resultImages.appendChild(resultGrid);
         break;
         
       case 8:
@@ -175,19 +180,16 @@ export const createSlices = async () => {
         resultGrid.appendChild(topSection);
         resultGrid.appendChild(middleSection);
         resultGrid.appendChild(bottomSection);
-        elements.resultImages.appendChild(resultGrid);
         break;
         
       case 9:
         resultGrid = document.createElement('div');
         resultGrid.className = 'layout-9-persons';
-        elements.resultImages.appendChild(resultGrid);
         break;
         
       default:
         resultGrid = document.createElement('div');
         resultGrid.className = 'layout-4-persons';
-        elements.resultImages.appendChild(resultGrid);
     }
     
     // 根据布局生成切片
@@ -227,8 +229,9 @@ export const createSlices = async () => {
       );
       
       // 将切片转为数据URL
-      const dataUrl = sliceCanvas.toDataURL('image/jpeg', imageQuality);
-      state.croppedImages.push(dataUrl);
+      const dataUrl = encodeSlice(sliceCanvas, sliceCtx);
+      if (dataUrl === 'data:,') throw new Error('切片编码失败');
+      slices.push(dataUrl);
       
       // 创建结果元素
       const resultElement = document.createElement('div');
@@ -299,7 +302,7 @@ export const createSlices = async () => {
             resultElement.className += ' topright';
             resultGrid.appendChild(resultElement);
           } else {
-            // 将下方三个添加到底部行
+            if (i === 2) resultGrid.appendChild(bottomSection);
             bottomSection.appendChild(resultElement);
           }
           break;
@@ -344,11 +347,15 @@ export const createSlices = async () => {
         // 在桌面设备上才触发下载
         const a = document.createElement('a');
         a.href = dataUrl;
-        a.download = `微信群聊头像_${members}人_${i + 1}.jpg`;
+        a.download = `微信群聊头像_${members}人_${i + 1}.${extension(dataUrl)}`;
         a.click();
       });
     }
     
+    // 所有切片成功后再一起替换，避免下载到不完整的结果。
+    elements.resultImages.replaceChildren(resultGrid);
+    state.croppedImages = slices;
+    elements.resultContainer.querySelector('.special-layout-hint')?.remove();
     // 显示结果区域与提示
     elements.resultContainer.classList.remove('hidden');
     
@@ -365,20 +372,9 @@ export const createSlices = async () => {
         elements.resultContainer.appendChild(specialHint);
       }
       
-      // 5秒后自动删除提示元素
-      setTimeout(() => {
-        specialHint.addEventListener('animationend', () => {
-          specialHint.remove();
-        });
-      }, 5000);
-    } else {
-      // 移除之前可能存在的特殊提示
-      const existingHint = elements.resultContainer.querySelector('.special-layout-hint');
-      if (existingHint) {
-        existingHint.remove();
-      }
+      setTimeout(() => specialHint.remove(), 5000);
     }
-    
+
     // 滚动到结果区域
     elements.resultContainer.scrollIntoView({ behavior: 'smooth' });
     
@@ -393,7 +389,7 @@ export const createSlices = async () => {
 };
 
 // 下载所有切片
-export function downloadAllSlices() {
+export async function downloadAllSlices() {
   if (!state.croppedImages.length) return;
 
   if (isMobile) {
@@ -404,21 +400,21 @@ export function downloadAllSlices() {
 
   try {
     // 桌面端使用JSZip打包下载
+    const slices = state.croppedImages;
     const zip = new JSZip();
     const now = new Date().toISOString().replace(/[:.]/g, '-');
     
-    state.croppedImages.forEach((dataUrl, index) => {
+    slices.forEach((dataUrl, index) => {
       const imgData = dataUrl.replace(/^data:image\/(png|jpg|jpeg);base64,/, '');
-      zip.file(`slice_${index + 1}.png`, imgData, { base64: true });
+      zip.file(`slice_${index + 1}.${extension(dataUrl)}`, imgData, { base64: true });
     });
     
-    zip.generateAsync({ type: 'blob' }).then(function(content) {
-      const link = document.createElement('a');
-      link.href = URL.createObjectURL(content);
-      link.download = `wechat_group_avatar_${now}.zip`;
-      link.click();
-      URL.revokeObjectURL(link.href);
-    });
+    const content = await zip.generateAsync({ type: 'blob' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(content);
+    link.download = `wechat_group_avatar_${now}.zip`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   } catch (error) {
     console.error('下载切片出错:', error);
     showMessage('下载切片失败，请重试', 'error');
@@ -472,6 +468,8 @@ export function generateColorBlock() {
   const dataUrl = canvas.toDataURL('image/png');
   
   // 显示预览
+  elements.resultContainer.classList.add('hidden');
+  state.croppedImages = [];
   showImagePreview(dataUrl);
   state.selectedImage = dataUrl;
   state.cropperActive = false;
