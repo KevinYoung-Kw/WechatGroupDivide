@@ -34,7 +34,7 @@
 
 1. 克隆或下载本仓库
 ```bash
-git clone <仓库地址>
+git clone https://github.com/KevinYoung-Kw/WechatGroupDivide.git
 cd WechatGroupDivide
 ```
 
